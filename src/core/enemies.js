@@ -37,6 +37,22 @@ export const ENEMY_TYPES = {
     preferredRange: 4.5,
     projectileSpeed: 6.5,
   },
+  // 训练场靶子：不移动、不攻击，被击倒后由训练模式逻辑复活
+  dummy: {
+    id: 'dummy',
+    name: 'TARGET',
+    hp: 120,
+    speed: 0,
+    radius: 0.34,
+    damage: 0,
+    sightRange: 0,
+    attackRange: 0,
+    windup: 1,
+    cooldown: 99,
+    score: 25,
+    height: 0.82,
+    sprite: 'dummy',
+  },
 };
 
 let nextId = 1;

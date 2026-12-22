@@ -7,8 +7,7 @@ import { PLAYER } from '../core/player.js';
 import { SHADE_LEVELS, TEXTURE_SIZE, createSpriteSet, createTextureSet } from './textures.js';
 import { drawViewmodel } from './viewmodel.js';
 
-// 水平视场角对应的投影平面长度（越大视角越广）
-export const FOV_PLANE = 0.72;
+// 水平视场角对应的投影平面长度由设置里的 FOV 动态计算，见 render(state, view)
 
 function spriteFrame(enemy) {
   return Math.floor(enemy.walkPhase) % 3;
@@ -104,7 +103,7 @@ export function createRenderer(canvas) {
 
       // 距离雾 + 侧面变暗
       const shadeIndex = clamp(
-        Math.floor(dist * 0.62) + (side === 1 ? 1 : 0),
+        Math.floor(dist * 0.5) + (side === 1 ? 1 : 0),
         0,
         SHADE_LEVELS - 1,
       );
@@ -159,14 +158,14 @@ export function createRenderer(canvas) {
     return list;
   }
 
-  function drawSprites(state, dirX, dirY, focal) {
+  function drawSprites(state, dirX, dirY, focal, planeLen) {
     const player = state.player;
     const list = collectSprites(state);
     for (const item of list) {
       const relX = item.x - player.x;
       const relY = item.y - player.y;
       item.depth = dirX * relX + dirY * relY;
-      item.lateral = (dirX * relY - dirY * relX) / FOV_PLANE;
+      item.lateral = (dirX * relY - dirY * relX) / planeLen;
     }
     list.sort((a, b) => b.depth - a.depth);
 
@@ -222,15 +221,17 @@ export function createRenderer(canvas) {
     }
   }
 
-  function render(state) {
+  function render(state, view = {}) {
     const player = state.player;
+    const fov = clamp(view.fov ?? 75, 55, 115);
+    const planeLen = Math.tan((fov * Math.PI) / 360);
     const dirX = Math.cos(player.angle);
     const dirY = Math.sin(player.angle);
-    const planeX = -dirY * FOV_PLANE;
-    const planeY = dirX * FOV_PLANE;
-    const focal = width / (2 * FOV_PLANE);
+    const planeX = -dirY * planeLen;
+    const planeY = dirX * planeLen;
+    const focal = width / (2 * planeLen);
 
-    const shake = state.fx?.shake ?? 0;
+    const shake = (state.fx?.shake ?? 0) * (view.shake ?? 1);
     const shakeX = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
     const shakeY = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
 
@@ -243,10 +244,10 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(shakeX, shakeY);
     drawWalls(state, dirX, dirY, planeX, planeY, focal);
-    drawSprites(state, dirX, dirY, focal);
+    drawSprites(state, dirX, dirY, focal, planeLen);
     ctx.restore();
 
-    drawViewmodel(ctx, width, height, state);
+    if (state.showViewmodel !== false) drawViewmodel(ctx, width, height, state);
   }
 
   resize();

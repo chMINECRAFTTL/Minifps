@@ -1,0 +1,11 @@
+{
+  "name": "minifps-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Minifps 浏览器可玩 FPS 原型：引擎无关核心逻辑 + Canvas 光线投射渲染",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

@@ -31,10 +31,11 @@ export const WEAPONS = {
 
 export const WEAPON_ORDER = ['pistol', 'shotgun'];
 
-export function createArsenal() {
+export function createArsenal(loadout = null) {
+  const startWeapon = loadout?.startWeapon === 'shotgun' ? 'shotgun' : 'pistol';
   return {
-    current: 'pistol',
-    ammo: { bullets: Infinity, shells: 8 },
+    current: startWeapon,
+    ammo: { bullets: Infinity, shells: loadout?.shells ?? 8 },
     maxAmmo: { bullets: Infinity, shells: 40 },
     cooldown: 0,
   };

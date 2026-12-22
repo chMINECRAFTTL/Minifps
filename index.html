@@ -4,12 +4,14 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>MINIFPS — 浏览器可玩原型</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2308090c'/%3E%3Cpath d='M2 8h4v4H2zM10 4h4v4h-4z' fill='%23ff9f45'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
 <div id="app">
   <canvas id="view" width="960" height="540"></canvas>
 
+  <!-- ================= 游戏内 HUD ================= -->
   <div class="hud" id="hud">
     <div class="crosshair" id="crosshair">
       <i class="ch-up"></i><i class="ch-down"></i><i class="ch-left"></i><i class="ch-right"></i>
@@ -31,9 +33,9 @@
       </div>
     </div>
 
-    <div class="panel panel-wave">
-      <span class="wave-label" id="wave-label">WAVE 1 / 3</span>
-      <span class="wave-hosts" id="wave-hosts">HOSTILES 0</span>
+    <div class="panel panel-objective">
+      <span class="wave-label" id="mode-label">AI 决斗 · WAVE 1 / 3</span>
+      <span class="wave-hosts" id="hostiles">HOSTILES 0</span>
     </div>
 
     <div class="panel panel-score">
@@ -43,35 +45,207 @@
 
     <div class="banner" id="banner"></div>
     <div class="damage-flash" id="damage-flash"></div>
-
-    <div class="screen" id="screen-menu">
-      <h1>MINI<span>FPS</span></h1>
-      <p class="tagline">浏览器可玩原型 · 清空 3 波敌人，守住中继站</p>
-      <ul class="controls">
-        <li><b>W A S D</b><span>移动 / 平移</span></li>
-        <li><b>鼠标</b><span>转向</span></li>
-        <li><b>左键</b><span>射击</span></li>
-        <li><b>1 / 2</b><span>手枪 / 霰弹枪</span></li>
-        <li><b>R</b><span>重新开始</span></li>
-        <li><b>M</b><span>静音</span></li>
-        <li><b>ESC</b><span>暂停</span></li>
-      </ul>
-      <button class="cta" id="btn-start" type="button">点击部署</button>
-      <p class="hint">进入后浏览器会请求锁定鼠标指针，按 ESC 可释放</p>
-    </div>
-
-    <div class="screen screen-slim hidden" id="screen-pause">
-      <h2>已暂停</h2>
-      <p>点击画面继续 · 按 ESC 释放鼠标</p>
-    </div>
-
-    <div class="screen hidden" id="screen-end">
-      <h2 id="end-title">YOU DIED</h2>
-      <p class="tagline" id="end-subtitle"></p>
-      <div class="end-stats" id="end-stats"></div>
-      <button class="cta" id="btn-retry" type="button">重新开始（R）</button>
-    </div>
+    <div class="hint-bar" id="hint-bar">点击画面锁定鼠标 · ESC 打开菜单</div>
   </div>
+
+  <!-- ================= 主界面 ================= -->
+  <section class="screen" id="screen-menu">
+    <header class="menu-head">
+      <h1>MINI<span>FPS</span></h1>
+      <p class="tagline">浏览器可玩原型 · 第一人称射击</p>
+    </header>
+
+    <div class="menu-modes">
+      <button class="mode-card" id="menu-duel" type="button">
+        <b>单人 AI 决斗</b>
+        <span>三波敌人 · 生存到最后</span>
+      </button>
+      <button class="mode-card" id="menu-training" type="button">
+        <b>训练场</b>
+        <span>无限弹药 · 靶子自动复位</span>
+      </button>
+      <button class="mode-card is-offline" id="menu-net" type="button">
+        <b>多人联机</b>
+        <span>需后端服务器 · 接口已预留</span>
+      </button>
+    </div>
+
+    <div class="menu-links">
+      <button class="link-btn" id="menu-armory" type="button">仓库</button>
+      <button class="link-btn" id="menu-loadout" type="button">武器配置</button>
+      <button class="link-btn" id="menu-settings" type="button">设置</button>
+    </div>
+
+    <p class="hint">W A S D 移动 · 鼠标转向 · 左键射击 · 1/2 换枪 · M 静音</p>
+  </section>
+
+  <!-- ================= 设置界面 ================= -->
+  <section class="screen hidden" id="screen-settings">
+    <div class="screen-panel">
+      <h2>设置</h2>
+      <div class="field">
+        <label for="set-sensitivity">鼠标灵敏度</label>
+        <input id="set-sensitivity" type="range" min="0.3" max="3" step="0.05" />
+        <output id="val-sensitivity">1.00</output>
+      </div>
+      <div class="field">
+        <label for="set-fov">视野 FOV</label>
+        <input id="set-fov" type="range" min="60" max="105" step="1" />
+        <output id="val-fov">75°</output>
+      </div>
+      <div class="field">
+        <label for="set-master">主音量</label>
+        <input id="set-master" type="range" min="0" max="1" step="0.01" />
+        <output id="val-master">70%</output>
+      </div>
+      <div class="field">
+        <label for="set-music">音乐音量</label>
+        <input id="set-music" type="range" min="0" max="1" step="0.01" />
+        <output id="val-music">45%</output>
+      </div>
+      <div class="field">
+        <label for="set-sfx">音效音量</label>
+        <input id="set-sfx" type="range" min="0" max="1" step="0.01" />
+        <output id="val-sfx">80%</output>
+      </div>
+      <div class="field">
+        <label for="set-shake">镜头震动</label>
+        <input id="set-shake" type="range" min="0" max="1.4" step="0.05" />
+        <output id="val-shake">100%</output>
+      </div>
+      <div class="field field-colors">
+        <label>准星颜色</label>
+        <div class="swatches" id="set-crosshair"></div>
+      </div>
+      <div class="screen-actions">
+        <button class="ghost-btn" id="btn-settings-reset" type="button">恢复默认</button>
+        <button class="cta" id="btn-settings-back" type="button">返回</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 仓库界面 ================= -->
+  <section class="screen hidden" id="screen-armory">
+    <div class="screen-panel wide">
+      <h2>仓库</h2>
+      <div class="tabs" id="armory-tabs">
+        <button class="tab is-active" data-weapon="pistol" type="button">手枪</button>
+        <button class="tab" data-weapon="shotgun" type="button">霰弹枪</button>
+      </div>
+
+      <div class="armory-body">
+        <div class="armory-preview">
+          <canvas id="armory-canvas" width="520" height="360"></canvas>
+          <span class="preview-tag" id="armory-preview-tag">涂装 / 挂饰 / 喷漆预览</span>
+        </div>
+
+        <div class="armory-controls">
+          <div class="field">
+            <label for="armory-name">武器命名</label>
+            <input id="armory-name" type="text" maxlength="18" spellcheck="false" />
+            <output id="armory-name-count">0/18</output>
+          </div>
+
+          <div class="field field-colors">
+            <label>涂装</label>
+            <div class="swatches" id="armory-paints"></div>
+          </div>
+
+          <div class="field field-colors">
+            <label>挂饰</label>
+            <div class="chips" id="armory-charms"></div>
+          </div>
+
+          <div class="field field-colors">
+            <label>喷漆</label>
+            <div class="chips" id="armory-sprays"></div>
+          </div>
+
+          <p class="armory-summary" id="armory-summary"></p>
+        </div>
+      </div>
+
+      <div class="screen-actions">
+        <button class="ghost-btn" id="btn-armory-reset" type="button">重置该武器</button>
+        <button class="cta" id="btn-armory-back" type="button">返回</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 武器配置界面 ================= -->
+  <section class="screen hidden" id="screen-loadout">
+    <div class="screen-panel wide">
+      <h2>武器配置</h2>
+      <p class="sub">选择出生武器与备弹量，配置会与仓库外观一起带入战场。</p>
+      <div class="loadout-grid" id="loadout-weapons"></div>
+
+      <div class="field">
+        <label for="loadout-shells">霰弹枪备弹</label>
+        <input id="loadout-shells" type="range" min="4" max="32" step="4" />
+        <output id="val-shells">16</output>
+      </div>
+
+      <div class="screen-actions">
+        <button class="ghost-btn" id="btn-loadout-reset" type="button">恢复默认</button>
+        <button class="cta" id="btn-loadout-back" type="button">返回</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 加载界面 ================= -->
+  <section class="screen hidden" id="screen-loading">
+    <div class="loading-box">
+      <h2 id="loading-title">部署中</h2>
+      <p class="sub" id="loading-status">初始化渲染管线…</p>
+      <div class="loading-track"><div class="loading-fill" id="loading-fill"></div></div>
+      <span class="loading-pct" id="loading-pct">0%</span>
+    </div>
+  </section>
+
+  <!-- ================= 暂停界面 ================= -->
+  <section class="screen hidden" id="screen-pause">
+    <div class="screen-panel narrow">
+      <h2>已暂停</h2>
+      <p class="sub">点击「继续」或按下画面重新锁定鼠标</p>
+      <div class="screen-actions column">
+        <button class="cta" id="btn-resume" type="button">继续</button>
+        <button class="ghost-btn" id="btn-pause-settings" type="button">设置</button>
+        <button class="ghost-btn" id="btn-pause-quit" type="button">返回主界面</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 结算界面 ================= -->
+  <section class="screen hidden" id="screen-end">
+    <div class="screen-panel narrow">
+      <h2 id="end-title">任务结束</h2>
+      <p class="sub" id="end-subtitle"></p>
+      <div class="end-stats" id="end-stats"></div>
+      <div class="screen-actions">
+        <button class="ghost-btn" id="btn-end-menu" type="button">返回主界面</button>
+        <button class="cta" id="btn-end-retry" type="button">再来一局（R）</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 联机界面 ================= -->
+  <section class="screen hidden" id="screen-net">
+    <div class="screen-panel">
+      <h2>多人联机</h2>
+      <div class="net-status" id="net-status">
+        <span class="dot"></span><span id="net-status-text">离线 · 未连接</span>
+      </div>
+      <p class="sub" id="net-detail">
+        联机对战需要权威服务器（同步快照 / 命中判定 / 房间匹配），当前静态页面没有后端，因此只提供了客户端接口。
+      </p>
+      <ul class="net-list" id="net-protocol"></ul>
+      <div class="screen-actions">
+        <button class="ghost-btn" id="btn-net-connect" type="button">尝试连接</button>
+        <button class="ghost-btn" id="btn-net-training" type="button">本地训练场</button>
+        <button class="cta" id="btn-net-back" type="button">返回</button>
+      </div>
+    </div>
+  </section>
 </div>
 <script type="module" src="./src/main.js"></script>
 </body>

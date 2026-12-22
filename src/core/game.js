@@ -22,15 +22,24 @@ export const WAVES = [
   { name: '围攻', grunts: 7, spitters: 4, interval: 0.85, delay: 3.4 },
 ];
 
+// duel：单人 AI 决斗（三波生存）；training：训练场（无限弹药 + 靶子复活）
+export const GAME_MODES = { DUEL: 'duel', TRAINING: 'training' };
+
 function createFx() {
   return { shake: 0, muzzle: 0, kick: 0, hitMarker: 0, damageFlash: 0 };
 }
 
-export function resetGame(state) {
+export function resetGame(state, options = {}) {
+  state.gameMode = options.mode ?? state.gameMode ?? GAME_MODES.DUEL;
+  state.loadout = options.loadout ?? state.loadout ?? null;
   state.mode = 'menu';
   state.time = 0;
   state.player = createPlayer(state.level.playerStart);
-  state.arsenal = createArsenal();
+  state.arsenal = createArsenal(state.loadout);
+  if (state.gameMode === GAME_MODES.TRAINING) {
+    // 训练场不消耗备弹
+    state.arsenal.ammo.shells = Infinity;
+  }
   state.enemies = [];
   state.projectiles = [];
   state.pickups = [];
@@ -69,10 +78,14 @@ export function createGame(level = LEVEL, rng = Math.random) {
   return state;
 }
 
-export function startGame(state) {
-  resetGame(state);
+export function startGame(state, options = {}) {
+  resetGame(state, options);
   state.mode = 'playing';
-  beginWave(state, 0);
+  if (state.gameMode === GAME_MODES.TRAINING) {
+    startTraining(state);
+  } else {
+    beginWave(state, 0);
+  }
   return state;
 }
 
@@ -101,6 +114,36 @@ function beginWave(state, index) {
   state.spawnQueue = shuffle(queue, state.rng);
   setMessage(state, `WAVE ${index + 1} / ${WAVES.length} · ${wave.name}`, 2.6);
   state.events.push({ type: 'waveStart', index });
+}
+
+// ---------- 训练场 ----------
+
+function startTraining(state) {
+  state.waveState = 'training';
+  state.waveIndex = 0;
+  const spots = [...state.level.spawns, ...state.level.supplySpots];
+  for (const spot of spots) {
+    const dummy = spawnEnemy('dummy', spot.x, spot.y, state.rng);
+    dummy.state = 'idle';
+    state.enemies.push(dummy);
+  }
+  setMessage(state, '训练场 · 靶子会自行复位', 3.2);
+  state.events.push({ type: 'trainingStart' });
+}
+
+function updateTraining(state, dt) {
+  const player = state.player;
+  for (const enemy of state.enemies) {
+    if (enemy.state !== 'dead' || enemy.deadTime < 1.4) continue;
+    const spot = state.level.spawns[Math.floor(state.rng() * state.level.spawns.length)];
+    if (distance(spot.x, spot.y, player.x, player.y) < 2.5) continue;
+    enemy.x = spot.x;
+    enemy.y = spot.y;
+    enemy.hp = enemy.maxHp;
+    enemy.state = 'idle';
+    enemy.deadTime = 0;
+    spawnPuff(state, spot.x, spot.y);
+  }
 }
 
 function spawnFromQueue(state, typeId) {
@@ -288,7 +331,11 @@ export function shoot(state) {
 
 function dropLoot(state, enemy) {
   const roll = state.rng();
-  if (roll < 0.4) {
+  if (state.gameMode === GAME_MODES.TRAINING) {
+    if (roll < 0.25) {
+      state.pickups.push({ x: enemy.x, y: enemy.y, kind: 'health', amount: 15, bob: 0 });
+    }
+  } else if (roll < 0.4) {
     state.pickups.push({ x: enemy.x, y: enemy.y, kind: 'shells', amount: 4, bob: 0 });
   } else if (roll < 0.6) {
     state.pickups.push({ x: enemy.x, y: enemy.y, kind: 'health', amount: 15, bob: 0 });
@@ -320,6 +367,10 @@ function updatePickups(state, dt) {
 }
 
 function updateWave(state, dt) {
+  if (state.gameMode === GAME_MODES.TRAINING) {
+    updateTraining(state, dt);
+    return;
+  }
   const wave = WAVES[state.waveIndex];
   if (!wave) return;
 
@@ -425,6 +476,9 @@ export function ammoDisplay(state) {
 }
 
 export function waveProgress(state) {
+  if (state.gameMode === GAME_MODES.TRAINING) {
+    return { index: 0, total: 0, remaining: aliveCount(state.enemies), name: '训练场' };
+  }
   const remaining = state.spawnQueue.length + aliveCount(state.enemies);
   return {
     index: state.waveIndex,
@@ -432,4 +486,8 @@ export function waveProgress(state) {
     remaining,
     name: WAVES[state.waveIndex]?.name ?? '',
   };
+}
+
+export function accuracy(state) {
+  return state.shots > 0 ? Math.round((state.hits / state.shots) * 100) : 0;
 }

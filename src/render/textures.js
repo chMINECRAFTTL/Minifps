@@ -252,6 +252,45 @@ function drawSpitter(g, w, h, frame) {
   g.fill();
 }
 
+// 训练场靶子：木架 + 环形靶纸
+function drawDummy(g, w, h) {
+  const cx = w / 2;
+  g.fillStyle = '#3a2d22';
+  g.fillRect(cx - 4, 60, 8, h - 66);
+  g.fillRect(cx - 24, h - 8, 48, 7);
+
+  g.fillStyle = '#6d5334';
+  g.beginPath();
+  g.arc(cx, 40, 28, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#e6dcc4';
+  g.beginPath();
+  g.arc(cx, 40, 25, 0, Math.PI * 2);
+  g.fill();
+
+  const rings = [
+    [22, '#d94a35'],
+    [17, '#efe7d3'],
+    [12, '#d94a35'],
+    [7, '#efe7d3'],
+    [3, '#d94a35'],
+  ];
+  for (const [radius, color] of rings) {
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(cx, 40, radius, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.strokeStyle = 'rgba(60, 44, 26, 0.6)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    g.beginPath();
+    g.moveTo(cx - 22 + i * 22, 16);
+    g.lineTo(cx - 22 + i * 22, 64);
+    g.stroke();
+  }
+}
+
 function buildEnemyFrames(draw) {
   const normal = [0, 1, 2].map((frame) => {
     const canvas = makeCanvas(72, 96);
@@ -316,6 +355,7 @@ export function createSpriteSet() {
     enemies: {
       grunt: buildEnemyFrames(drawGrunt),
       spitter: buildEnemyFrames(drawSpitter),
+      dummy: buildEnemyFrames(drawDummy),
     },
     projectile: buildProjectile(),
     shells: buildShellsPickup(),
