@@ -18,9 +18,54 @@ export function createHud() {
   const hitmarker = document.getElementById('hitmarker');
   const crosshair = document.getElementById('crosshair');
   const hintBar = document.getElementById('hint-bar');
+  const scoreboard = document.getElementById('scoreboard');
+  const boardRows = document.getElementById('scoreboard-rows');
+  const boardRoom = document.getElementById('board-room');
+  const killfeed = document.getElementById('killfeed');
+
+  const CHIP_COLORS = ['#6fd0ff', '#ff8a5c', '#9be86b', '#ffd166', '#c89bff', '#ff6b9d'];
 
   let lastBanner = null;
   let lastWeapon = '';
+  let lastBoardKey = '';
+  let lastFeedKey = '';
+
+  function renderBoard(state) {
+    const list = state.scoreboard ?? [];
+    const key = list.map((p) => `${p.id}:${p.kills}:${p.deaths}:${p.name}`).join('|');
+    if (key === lastBoardKey) return;
+    lastBoardKey = key;
+    boardRoom.textContent = state.room ?? 'dm-1';
+    boardRows.textContent = '';
+    for (const entry of list) {
+      const row = document.createElement('div');
+      row.className = `board-row${entry.self ? ' is-self' : ''}`;
+      const dot = document.createElement('span');
+      dot.className = 'chip-dot';
+      dot.style.background = CHIP_COLORS[(entry.color ?? 0) % CHIP_COLORS.length];
+      const name = document.createElement('span');
+      name.textContent = `${entry.name}${entry.self ? '（你）' : ''}`;
+      const kd = document.createElement('span');
+      kd.className = 'kd';
+      kd.textContent = `${entry.kills} / ${entry.deaths}`;
+      row.append(dot, name, kd);
+      boardRows.append(row);
+    }
+  }
+
+  function renderFeed(state) {
+    const entries = (state.killFeed ?? []).filter((entry) => state.time - entry.at < 5);
+    const key = entries.map((entry) => `${entry.text}@${Math.round(entry.at * 2)}`).join('|');
+    if (key === lastFeedKey) return;
+    lastFeedKey = key;
+    killfeed.textContent = '';
+    for (const entry of entries) {
+      const row = document.createElement('div');
+      row.className = 'kill-row';
+      row.textContent = entry.text;
+      killfeed.append(row);
+    }
+  }
 
   return {
     show(visible) {
@@ -52,13 +97,21 @@ export function createHud() {
       ammoValue.classList.toggle('empty', !infinite && ammo <= 0);
       ammoReserve.textContent = infinite ? '' : 'SHELLS';
 
-      const progress = waveProgress(state);
-      if (state.gameMode === GAME_MODES.TRAINING) {
+      if (state.gameMode === GAME_MODES.ONLINE) {
+        modeLabel.textContent = `死亡竞赛 · ${state.room ?? 'dm-1'}`;
+        hostiles.textContent = `玩家 ${state.onlinePlayers ?? 1}/${state.maxPlayers ?? 8} · PING ${state.ping ?? 0}ms`;
+        renderBoard(state);
+        renderFeed(state);
+        scoreboard.classList.remove('hidden');
+      } else if (state.gameMode === GAME_MODES.TRAINING) {
         modeLabel.textContent = '训练场 · 无限弹药';
         hostiles.textContent = `命中率 ${accuracy(state)}% · 击倒 ${state.kills}`;
+        scoreboard.classList.add('hidden');
       } else {
+        const progress = waveProgress(state);
         modeLabel.textContent = `AI 决斗 · WAVE ${progress.index + 1} / ${progress.total}`;
         hostiles.textContent = `HOSTILES ${progress.remaining}`;
+        scoreboard.classList.add('hidden');
       }
 
       scoreValue.textContent = String(state.score);

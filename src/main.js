@@ -30,7 +30,9 @@ import { createArmoryPreview } from './ui/armoryPreview.js';
 import { createSfx } from './audio/sfx.js';
 import { createMusic } from './audio/music.js';
 import { resumeAudio } from './audio/context.js';
-import { NET_PROTOCOL, createNetSession } from './net/session.js';
+import { NET_PROTOCOL, defaultEndpoint } from './net/protocol.js';
+import { NET_STATUS, createNetSession } from './net/session.js';
+import { createOnlineMatch } from './net/match.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,7 +46,18 @@ const settings = loadSettings();
 let loadout = loadLoadout();
 const sfx = createSfx(() => settings);
 const music = createMusic(() => settings);
-const net = createNetSession({ endpoint: '' });
+
+const NICK_KEY = 'minifps.nick.v1';
+let nickname = (() => {
+  try {
+    return localStorage.getItem(NICK_KEY) ?? '';
+  } catch {
+    return '';
+  }
+})();
+const net = createNetSession({ endpoint: defaultEndpoint(), name: nickname });
+let onlineMatch = null;
+let onlineActive = false;
 
 const game = createGame(LEVEL);
 game.loadout = loadout;
@@ -340,62 +353,154 @@ function refreshNetStatus(status, reason) {
   const labels = {
     offline: '离线 · 未连接',
     connecting: '连接中…',
-    online: '已连接',
+    online: '已连接 · 可进入对局',
     error: `连接失败 · ${reason ?? ''}`,
   };
   $('net-status-text').textContent = labels[status] ?? status;
+  const btn = $('btn-net-connect');
+  btn.textContent = status === NET_STATUS.ONLINE ? '进入对局' : '连接并进入';
+}
+
+function refreshLobby(snapshot) {
+  const lobby = $('net-lobby');
+  if (net.status !== NET_STATUS.ONLINE) {
+    lobby.classList.add('hidden');
+    return;
+  }
+  const players = snapshot?.players ?? [];
+  lobby.classList.remove('hidden');
+  $('net-room').textContent = net.room ?? 'dm-1';
+  $('net-count').textContent = String(players.length || net.players || 0);
+  const list = $('net-players');
+  list.textContent = '';
+  if (!players.length) {
+    const li = document.createElement('li');
+    li.textContent = '等待玩家加入…';
+    list.append(li);
+    return;
+  }
+  for (const player of players) {
+    const li = document.createElement('li');
+    li.textContent = `${player.n}　${player.k} / ${player.d}`;
+    if (player.id === net.selfId) li.className = 'is-self';
+    list.append(li);
+  }
 }
 
 function buildNetScreen() {
   const list = $('net-protocol');
   list.innerHTML = `
-    <li>协议版本 v${NET_PROTOCOL.version} · 服务器 tick ${NET_PROTOCOL.tickRate}Hz</li>
+    <li>协议 v${NET_PROTOCOL.version} · 传输 ${NET_PROTOCOL.transport} · 服务端 ${NET_PROTOCOL.tickRate}Hz 权威快照</li>
     <li>上行：${NET_PROTOCOL.clientMessages.join(' / ')}</li>
     <li>下行：${NET_PROTOCOL.serverMessages.join(' / ')}</li>
-    <li>当前构建：客户端接口已就绪，缺少权威服务器进程</li>
+    <li>同房间最多 ${NET_PROTOCOL.maxPlayers} 人 · 命中与击杀由服务端判定</li>
   `;
+  $('net-endpoint').textContent = net.endpoint.replace(/^wss?:\/\//, '');
+  $('net-name').value = nickname;
   refreshNetStatus(net.status, net.reason);
+  refreshLobby(null);
 }
 
-net.onStatus((status, reason) => refreshNetStatus(status, reason));
+net.onStatus((status, reason) => {
+  refreshNetStatus(status, reason);
+  refreshLobby(null);
+  if (status !== NET_STATUS.ONLINE && onlineActive) {
+    if (onlineMatch) {
+      onlineMatch.state.message.text = '与服务器断开连接';
+      onlineMatch.state.message.timer = 6;
+    }
+    if (!paused) pauseGame();
+    $('net-detail').textContent = `连接已断开：${reason ?? '未知原因'}。请返回主界面重新连接。`;
+  }
+});
+
+net.onSnapshot((snapshot) => {
+  if (screens.current === 'screen-net') refreshLobby(snapshot);
+});
 
 $('btn-net-connect').addEventListener('click', async () => {
-  $('btn-net-connect').disabled = true;
-  await net.connect();
-  $('btn-net-connect').disabled = false;
+  if (net.status === NET_STATUS.ONLINE) {
+    launchOnline();
+    return;
+  }
+  const btn = $('btn-net-connect');
+  const rawName = $('net-name').value.trim().replace(/[<>&"']/g, '').slice(0, 16);
+  nickname = rawName || `PLAYER${Math.floor(Math.random() * 90 + 10)}`;
+  $('net-name').value = nickname;
+  try {
+    localStorage.setItem(NICK_KEY, nickname);
+  } catch {
+    /* 忽略隐私模式下的写入失败 */
+  }
+  btn.disabled = true;
+  btn.textContent = '连接中…';
+  const result = await net.connect(nickname);
+  btn.disabled = false;
+  refreshNetStatus(net.status, net.reason);
+  if (!result.ok) {
+    $('net-detail').textContent = `连接失败：${result.reason}`;
+    return;
+  }
+  $('net-detail').textContent = `已加入房间 ${net.room ?? 'dm-1'}，正在进入对局…`;
+  await launchOnline();
 });
 
 $('btn-net-training').addEventListener('click', () => launch(GAME_MODES.TRAINING));
 
 // ---------------- 加载与开局 ----------------
 
-const LOADING_STEPS = [
-  { text: '生成程序化贴图与精灵…', percent: 24, action: () => renderer.resize() },
-  {
-    text: '构建关卡网格与寻路距离场…',
-    percent: 52,
-    action: () => startGame(game, { mode, loadout }),
-  },
-  { text: '载入仓库配装与外观…', percent: 76, action: () => { game.loadout = loadout; } },
-  { text: '同步设置与音频…', percent: 94, action: () => applySettings({ persist: false }) },
-  { text: '就绪', percent: 100, action: () => {} },
-];
+function singlePlayerLoadingSteps() {
+  return [
+    { text: '生成程序化贴图与精灵…', percent: 24, action: () => renderer.resize() },
+    {
+      text: '构建关卡网格与寻路距离场…',
+      percent: 52,
+      action: () => startGame(game, { mode, loadout }),
+    },
+    { text: '载入仓库配装与外观…', percent: 76, action: () => { game.loadout = loadout; } },
+    { text: '同步设置与音频…', percent: 94, action: () => applySettings({ persist: false }) },
+    { text: '就绪', percent: 100, action: () => {} },
+  ];
+}
 
-function playLoading() {
+function onlineLoadingSteps() {
+  return [
+    { text: '生成程序化贴图与精灵…', percent: 22, action: () => renderer.resize() },
+    {
+      text: '同步房间与玩家状态…',
+      percent: 56,
+      action: () => {
+        if (onlineMatch) onlineMatch.dispose();
+        onlineMatch = createOnlineMatch(net, loadout);
+        onlineActive = true;
+      },
+    },
+    { text: '对齐服务器快照…', percent: 78, action: () => {} },
+    { text: '同步设置与音频…', percent: 94, action: () => applySettings({ persist: false }) },
+    { text: '就绪', percent: 100, action: () => {} },
+  ];
+}
+
+function playLoading(steps) {
   return new Promise((resolve) => {
     const fill = $('loading-fill');
     const pct = $('loading-pct');
     const status = $('loading-status');
-    $('loading-title').textContent = mode === GAME_MODES.TRAINING ? '进入训练场' : '部署中';
+    $('loading-title').textContent =
+      mode === GAME_MODES.ONLINE
+        ? '加入联机对局'
+        : mode === GAME_MODES.TRAINING
+          ? '进入训练场'
+          : '部署中';
     fill.style.width = '0%';
     pct.textContent = '0%';
     let index = 0;
     const step = () => {
-      if (index >= LOADING_STEPS.length) {
+      if (index >= steps.length) {
         resolve();
         return;
       }
-      const current = LOADING_STEPS[index++];
+      const current = steps[index++];
       status.textContent = current.text;
       fill.style.width = `${current.percent}%`;
       pct.textContent = `${current.percent}%`;
@@ -411,12 +516,24 @@ async function launch(nextMode) {
   running = false;
   paused = false;
   endTimer = null;
+  if (nextMode !== GAME_MODES.ONLINE) {
+    if (onlineMatch) {
+      onlineMatch.dispose();
+      onlineMatch = null;
+    }
+    onlineActive = false;
+  }
   input.setEnabled(false);
   input.exitLock();
   hud.show(false);
   screens.show('screen-loading');
-  await playLoading();
+  await playLoading(nextMode === GAME_MODES.ONLINE ? onlineLoadingSteps() : singlePlayerLoadingSteps());
   beginPlay();
+}
+
+async function launchOnline() {
+  if (net.status !== NET_STATUS.ONLINE) return;
+  await launch(GAME_MODES.ONLINE);
 }
 
 function beginPlay() {
@@ -429,7 +546,7 @@ function beginPlay() {
   input.requestLock();
   resumeAudio();
   if (!muted) music.start();
-  hud.update(game);
+  hud.update(onlineActive && onlineMatch ? onlineMatch.state : game);
 }
 
 function pauseGame() {
@@ -459,7 +576,15 @@ function quitToMenu() {
   input.setEnabled(false);
   input.exitLock();
   hud.show(false);
-  resetGame(game, { mode, loadout });
+  if (onlineMatch) {
+    onlineMatch.dispose();
+    onlineMatch = null;
+  }
+  if (onlineActive) {
+    onlineActive = false;
+    net.disconnect();
+  }
+  resetGame(game, { mode: GAME_MODES.DUEL, loadout });
   screens.show('screen-menu');
   if (!muted) music.start();
 }
@@ -522,8 +647,9 @@ function toggleMute() {
     music.start();
   }
   if (running) {
-    game.message.text = muted ? '已静音' : '音效开启';
-    game.message.timer = 1.2;
+    const active = onlineMatch ? onlineMatch.state : game;
+    active.message.text = muted ? '已静音' : '音效开启';
+    active.message.timer = 1.2;
   }
 }
 
@@ -570,10 +696,32 @@ function handleEvents(events) {
         sfx.play('dead');
         scheduleEnd(false);
         break;
+      case 'remoteShot':
+        sfx.play(event.weapon === 'shotgun' ? 'shotgun' : 'pistol');
+        break;
+      case 'selfDead':
+        sfx.play('dead');
+        break;
+      case 'selfRespawn':
+        sfx.play('pickup');
+        break;
+      case 'died':
+        sfx.play('hurt');
+        break;
+      case 'join':
+        sfx.play('spawn');
+        break;
       default:
         break;
     }
   }
+}
+
+// 联机事件由 src/net/match.js 采集，这里统一消费
+function drainOnlineEvents(state) {
+  if (!state.events.length) return;
+  const events = state.events.splice(0, state.events.length);
+  handleEvents(events);
 }
 
 // ---------------- 主循环 ----------------
@@ -583,15 +731,26 @@ function frame(now) {
   lastFrame = now;
   elapsed += dt;
 
-  if (running && !paused && game.mode === 'playing') {
+  const online = onlineActive && onlineMatch;
+
+  if (running && !paused && (online || game.mode === 'playing')) {
     const cmd = input.consume(settings);
-    const events = updateGame(game, dt, cmd);
-    handleEvents(events);
-    hud.update(game);
-    hud.setHint(!input.state.locked);
+    if (online) {
+      onlineMatch.update(dt, cmd);
+      drainOnlineEvents(onlineMatch.state);
+      hud.update(onlineMatch.state);
+      hud.setHint(!input.state.locked);
+    } else {
+      const events = updateGame(game, dt, cmd);
+      handleEvents(events);
+      hud.update(game);
+      hud.setHint(!input.state.locked);
+    }
   } else if (running) {
-    updateGame(game, dt, {});
-    hud.update(game);
+    if (!online) {
+      updateGame(game, dt, {});
+      hud.update(game);
+    }
   } else {
     updateDemo(dt);
   }
@@ -600,7 +759,7 @@ function frame(now) {
     preview.render(loadout, armoryWeapon, elapsed);
   }
 
-  renderer.render(running ? game : demo, {
+  renderer.render(running ? (onlineActive && onlineMatch ? onlineMatch.state : game) : demo, {
     fov: settings.fov,
     shake: settings.screenShake,
   });
@@ -680,6 +839,7 @@ window.__MINIFPS__ = {
   music,
   net,
   launch,
+  launchOnline,
   beginPlay,
   pauseGame,
   resumeGame,
@@ -692,5 +852,16 @@ window.__MINIFPS__ = {
   },
   get mode() {
     return mode;
+  },
+  // 联机对局状态（未进入联机时为 null）
+  get online() {
+    return onlineMatch ? onlineMatch.state : null;
+  },
+  get onlineActive() {
+    return onlineActive;
+  },
+  // 自动化测试用：直接注入一帧输入，绕过键鼠
+  setOverrideCmd(cmd) {
+    if (onlineMatch) onlineMatch.state.overrideCmd = cmd;
   },
 };

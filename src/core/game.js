@@ -23,7 +23,8 @@ export const WAVES = [
 ];
 
 // duel：单人 AI 决斗（三波生存）；training：训练场（无限弹药 + 靶子复活）
-export const GAME_MODES = { DUEL: 'duel', TRAINING: 'training' };
+// online：联机死亡竞赛（状态由服务器快照驱动，见 src/net/match.js）
+export const GAME_MODES = { DUEL: 'duel', TRAINING: 'training', ONLINE: 'online' };
 
 function createFx() {
   return { shake: 0, muzzle: 0, kick: 0, hitMarker: 0, damageFlash: 0 };
@@ -476,6 +477,9 @@ export function ammoDisplay(state) {
 }
 
 export function waveProgress(state) {
+  if (state.gameMode === GAME_MODES.ONLINE) {
+    return { index: 0, total: 0, remaining: aliveCount(state.enemies ?? []), name: '死亡竞赛' };
+  }
   if (state.gameMode === GAME_MODES.TRAINING) {
     return { index: 0, total: 0, remaining: aliveCount(state.enemies), name: '训练场' };
   }

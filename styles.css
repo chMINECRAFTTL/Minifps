@@ -123,6 +123,56 @@ html, body {
 .score-label { font-size: 10px; letter-spacing: 0.22em; color: var(--amber); opacity: 0.85; }
 .score-value { font-size: 22px; font-weight: 700; line-height: 1.1; }
 
+/* 联机记分板与击杀播报 */
+.panel-board { right: 22px; top: 86px; min-width: 216px; padding: 8px 12px; }
+.panel-board.hidden { display: none; }
+.board-title { font-size: 9px; letter-spacing: 0.18em; color: var(--amber); opacity: 0.85; }
+.board-rows { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.board-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  opacity: 0.82;
+}
+.board-row.is-self { color: #ffe6c8; opacity: 1; }
+.board-row .chip-dot { width: 7px; height: 7px; border-radius: 50%; display: block; }
+.board-row .kd { color: var(--amber); }
+.killfeed {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+.kill-row {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  padding: 4px 12px;
+  background: rgba(6, 8, 12, 0.62);
+  border-left: 2px solid var(--amber);
+  white-space: nowrap;
+}
+
+/* 联机大厅 */
+.net-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 159, 69, 0.2);
+  border-radius: 4px;
+  background: rgba(255, 159, 69, 0.05);
+}
+.net-lobby.hidden { display: none; }
+.net-players { margin: 0; padding-left: 16px; font-size: 11px; line-height: 1.9; letter-spacing: 0.06em; }
+.net-players .is-self { color: #ffe6c8; }
+
 .banner {
   position: absolute;
   left: 50%;

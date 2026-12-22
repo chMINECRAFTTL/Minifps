@@ -117,7 +117,10 @@ export function createRenderer(canvas) {
     const list = [];
     for (const enemy of state.enemies) {
       const type = ENEMY_TYPES[enemy.type];
-      const frames = sprites.enemies[enemy.type];
+      const frames =
+        enemy.type === 'avatar'
+          ? sprites.avatars[(enemy.variant ?? 0) % sprites.avatars.length]
+          : sprites.enemies[enemy.type];
       const frame = spriteFrame(enemy);
       const dead = enemy.state === 'dead';
       const img = (enemy.flash > 0.3 ? frames.hurt : frames.normal)[frame];
@@ -127,6 +130,7 @@ export function createRenderer(canvas) {
         z: 0,
         worldH: dead ? type.height * 0.4 : type.height,
         img,
+        name: enemy.name,
         alpha: dead ? clamp(1 - Math.max(0, enemy.deadTime - 5) / 3, 0, 1) : 1,
       });
     }
@@ -218,6 +222,18 @@ export function createRenderer(canvas) {
         }
       }
       ctx.globalAlpha = 1;
+
+      // 联机对手的名字标签
+      if (item.name && spriteH > 26) {
+        const fontSize = clamp(Math.round(spriteH * 0.11), 9, 16);
+        ctx.font = `${fontSize}px ui-monospace, monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillText(item.name, screenX + 1, top - 7 + 1);
+        ctx.fillStyle = 'rgba(235, 240, 250, 0.92)';
+        ctx.fillText(item.name, screenX, top - 7);
+        ctx.textAlign = 'left';
+      }
     }
   }
 

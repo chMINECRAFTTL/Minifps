@@ -43,6 +43,13 @@
       <span class="score-value" id="score-value">0</span>
     </div>
 
+    <div class="panel panel-board hidden" id="scoreboard">
+      <span class="board-title">DEATHMATCH · <span id="board-room">dm-1</span></span>
+      <div class="board-rows" id="scoreboard-rows"></div>
+    </div>
+
+    <div class="killfeed" id="killfeed"></div>
+
     <div class="banner" id="banner"></div>
     <div class="damage-flash" id="damage-flash"></div>
     <div class="hint-bar" id="hint-bar">点击画面锁定鼠标 · ESC 打开菜单</div>
@@ -64,9 +71,9 @@
         <b>训练场</b>
         <span>无限弹药 · 靶子自动复位</span>
       </button>
-      <button class="mode-card is-offline" id="menu-net" type="button">
+      <button class="mode-card" id="menu-net" type="button">
         <b>多人联机</b>
-        <span>需后端服务器 · 接口已预留</span>
+        <span>死亡竞赛 · 同图实时对战</span>
       </button>
     </div>
 
@@ -231,18 +238,27 @@
   <!-- ================= 联机界面 ================= -->
   <section class="screen hidden" id="screen-net">
     <div class="screen-panel">
-      <h2>多人联机</h2>
+      <h2>多人联机 · 死亡竞赛</h2>
       <div class="net-status" id="net-status">
         <span class="dot"></span><span id="net-status-text">离线 · 未连接</span>
       </div>
+      <div class="field">
+        <label for="net-name">显示名称</label>
+        <input id="net-name" type="text" maxlength="16" spellcheck="false" placeholder="你的昵称" />
+        <output id="net-endpoint">/net</output>
+      </div>
       <p class="sub" id="net-detail">
-        联机对战需要权威服务器（同步快照 / 命中判定 / 房间匹配），当前静态页面没有后端，因此只提供了客户端接口。
+        客户端通过 WebSocket 接入权威服务器，移动、命中、击杀与重生全部由服务端判定；同一房间内的玩家会实时看到彼此。
       </p>
+      <div class="net-lobby hidden" id="net-lobby">
+        <span class="board-title">房间 <span id="net-room">dm-1</span> · 在线 <span id="net-count">0</span>/8</span>
+        <ul class="net-players" id="net-players"></ul>
+      </div>
       <ul class="net-list" id="net-protocol"></ul>
       <div class="screen-actions">
-        <button class="ghost-btn" id="btn-net-connect" type="button">尝试连接</button>
         <button class="ghost-btn" id="btn-net-training" type="button">本地训练场</button>
-        <button class="cta" id="btn-net-back" type="button">返回</button>
+        <button class="ghost-btn" id="btn-net-back" type="button">返回</button>
+        <button class="cta" id="btn-net-connect" type="button">连接并进入</button>
       </div>
     </div>
   </section>

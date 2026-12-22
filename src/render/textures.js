@@ -291,6 +291,43 @@ function drawDummy(g, w, h) {
   }
 }
 
+// 联机对手：用玩家配色区分，便于在死亡竞赛里辨认
+function drawAvatar(g, w, h, frame, color) {
+  const cx = w / 2;
+  const swing = frame === 1 ? 5 : frame === 2 ? -5 : 0;
+  // 腿
+  g.fillStyle = '#1a1e25';
+  g.fillRect(cx - 15 + swing * 0.4, h - 34, 11, 30);
+  g.fillRect(cx + 4 - swing * 0.4, h - 34, 11, 30);
+  // 躯干
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(cx - 20, 34);
+  g.lineTo(cx + 20, 34);
+  g.lineTo(cx + 16, h - 30);
+  g.lineTo(cx - 16, h - 30);
+  g.closePath();
+  g.fill();
+  g.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  g.fillRect(cx - 20, 34, 8, h - 64);
+  // 手臂
+  g.fillStyle = '#242c38';
+  g.fillRect(cx - 29, 36 + swing, 9, 30);
+  g.fillRect(cx + 20, 36 - swing, 9, 30);
+  // 头盔与面罩
+  g.fillStyle = '#2f3947';
+  g.beginPath();
+  g.ellipse(cx, 24, 14, 15, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = color;
+  g.fillRect(cx - 11, 22, 22, 7);
+  g.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  g.fillRect(cx - 9, 24, 6, 3);
+  // 手中武器剪影
+  g.fillStyle = '#0f1318';
+  g.fillRect(cx + 8, 52, 22, 6);
+}
+
 function buildEnemyFrames(draw) {
   const normal = [0, 1, 2].map((frame) => {
     const canvas = makeCanvas(72, 96);
@@ -351,12 +388,14 @@ function buildHealthPickup() {
 }
 
 export function createSpriteSet() {
+  const avatarColors = ['#6fd0ff', '#ff8a5c', '#9be86b', '#ffd166', '#c89bff', '#ff6b9d'];
   return {
     enemies: {
       grunt: buildEnemyFrames(drawGrunt),
       spitter: buildEnemyFrames(drawSpitter),
       dummy: buildEnemyFrames(drawDummy),
     },
+    avatars: avatarColors.map((color) => buildEnemyFrames((g, w, h, frame) => drawAvatar(g, w, h, frame, color))),
     projectile: buildProjectile(),
     shells: buildShellsPickup(),
     health: buildHealthPickup(),

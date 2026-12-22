@@ -53,6 +53,22 @@ export const ENEMY_TYPES = {
     height: 0.82,
     sprite: 'dummy',
   },
+  // 联机对手：仅用于渲染与尺寸查询，行为完全由服务器快照驱动
+  avatar: {
+    id: 'avatar',
+    name: 'PLAYER',
+    hp: 100,
+    speed: 0,
+    radius: 0.3,
+    damage: 0,
+    sightRange: 0,
+    attackRange: 0,
+    windup: 1,
+    cooldown: 99,
+    score: 0,
+    height: 0.82,
+    sprite: 'avatar',
+  },
 };
 
 let nextId = 1;
